@@ -14,8 +14,8 @@ permissions:
 jobs:
   review:
     name: SherlockQA Review
-    # Dependabot PRs get no Actions secrets, so the review could only fail there.
-    if: github.actor != 'dependabot[bot]'
+    # Bedrock reviews paused from 2026-11-30.
+    if: false
     runs-on: ${{ inputs.runs-on }}
     steps:
       - uses: actions/checkout@v4
