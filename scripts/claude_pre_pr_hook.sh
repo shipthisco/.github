@@ -6,6 +6,13 @@ dir=$(printf '%s' "$input" | python3 -c 'import json, sys; print(json.load(sys.s
 explicit_dir=$(printf '%s' "$command" | sed -nE 's/^cd ([^ ;&]+) *&&.*/\1/p' | sed "s|^~|$HOME|")
 cd "${explicit_dir:-$dir}" 2>/dev/null || exit 0
 
+repo=$(git remote get-url origin 2>/dev/null | sed -E 's|^.*github\.com[:/]||; s|\.git$||')
+case "$repo" in
+  shipthisco/shipthis-website|shipthisco/shipthis-www) exit 0 ;;
+  shipthisco/*) ;;
+  *) exit 0 ;;
+esac
+
 case "$command" in
   *"gh pr create"*)
     base=$(printf '%s' "$command" | sed -nE 's/.*(--base|-B)[ =]([^ ]+).*/\2/p')
