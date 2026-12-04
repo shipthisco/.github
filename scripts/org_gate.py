@@ -25,7 +25,7 @@ def git(*args):
 
 
 def added_lines(base):
-    files, current = {}, None
+    files, removed, current = {}, {}, None
     for line in git("diff", "-U0", f"{base}...HEAD").splitlines():
         if line.startswith("+++ "):
             current = line[6:] if line.startswith("+++ b/") else None
@@ -35,7 +35,9 @@ def added_lines(base):
                 files[current] = []
         elif current and line.startswith("+") and not line.startswith("+++"):
             files[current].append(line[1:])
-    return files
+        elif current and line.startswith("-") and not line.startswith("---") and COMMENT.match(line[1:]):
+            removed[current] = removed.get(current, 0) + 1
+    return files, removed
 
 
 def main():
@@ -48,7 +50,8 @@ def main():
     if len(body) > 2 and os.environ.get("GITHUB_ACTOR") != "dependabot[bot]":
         problems.append(f"PR description is {len(body)} lines; keep it to two (why it changed, how it was verified)")
 
-    for path, lines in added_lines(sys.argv[1]).items():
+    added, removed = added_lines(sys.argv[1])
+    for path, lines in added.items():
         lines = [line for line in lines if "gate: allow" not in line]
         comments = [line for line in lines if COMMENT.match(line)]
         banners = [line for line in lines if BANNER.match(line)]
@@ -57,8 +60,10 @@ def main():
             problems.append(f"{path}: {len(banners)} banner/section comment(s) — delete them")
         if len(narration) >= 3:
             problems.append(f"{path}: {len(narration)} comments describe what the code does — keep only why-comments")
-        if len(comments) >= 8 and len(comments) > 0.25 * len(lines):
-            problems.append(f"{path}: {len(comments)} of {len(lines)} added lines are comments — comment only what the code cannot say")
+        # A PR that shortens or deletes comments adds comment lines too, so only the net gain counts.
+        net = len(comments) - removed.get(path, 0)
+        if net >= 8 and net > 0.25 * len(lines):
+            problems.append(f"{path}: {net} more comment lines added than removed, in {len(lines)} added lines — comment only what the code cannot say")
 
     tracked = set(git("ls-files").splitlines())
     paths = tracked | {"/".join(path.split("/")[:i]) + "/" for path in tracked for i in range(1, path.count("/") + 1)}
